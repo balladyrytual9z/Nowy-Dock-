@@ -1,0 +1,32 @@
+name: Restore panel + long-press fix
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-longpress.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore file and apply long-press fix
+        run: |
+          set -euo pipefail
+          GOOD=64d923f86b113e52638bfe19fa414b7da7472304
+          FILE=app/src/main/java/pl/dock/widget/ConnectivityPanelIos.java
+          git show "$GOOD:$FILE" > "$FILE"
+          python3 scripts/apply_longpress_fix.py
+          git config user.name "balladyrytual9z"
+          git config user.email "ballady.rytual-9z@icloud.com"
+          git add "$FILE"
+          git status
+          git commit -m "fix: long-press suwaka jasnosci rozwija przyciski Tryb ciemny / Night Shift"
+          git push origin HEAD:main
