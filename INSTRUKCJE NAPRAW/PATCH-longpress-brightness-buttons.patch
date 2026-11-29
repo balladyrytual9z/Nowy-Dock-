@@ -1,0 +1,94 @@
+--- a/app/src/main/java/pl/dock/widget/ConnectivityPanelIos.java
++++ b/app/src/main/java/pl/dock/widget/ConnectivityPanelIos.java
+@@ -226,7 +226,6 @@
+         // Przyciski sa UKRYTE domyslnie - pojawiaja sie dopiero po long-press na suwaku jasnosci.
+         boolean showMode = Prefs.showModeButtons(act);
+         boolean showNs = Prefs.showNightShift(act);
+-        LinearLayout controls = null;
+         LayoutParams rp = null;
+         if (showMode || showNs) {
+             this.controls = new LinearLayout(act);
+@@ -342,8 +341,11 @@
+         // wizualnie w tym samym miejscu co wcześniej (pod suwakami), ale ich
+         // szerokość (2x88dp) nie rozpycha lewej kolumny i nie tworzy pustej
+         // przerwy między suwakami a kafelkami.
+-        if (controls != null && rp != null) {
+-            addView(controls, rp);
++        // this.controls (pole), nie lokalna zmienna - wczesniej lokalne
++        // LinearLayout controls = null powodowalo, ze przyciski nigdy nie
++        // trafialy do drzewa widokow i long-press nic nie pokazywal.
++        if (this.controls != null && rp != null) {
++            addView(this.controls, rp);
+         }
+ 
+         // akcje kafelków (przywrócone ze starego panelu): tap = przełącz / ekran systemowy
+@@ -1088,16 +1090,67 @@
+             }
+         }
+ 
++        // Long-press: frameworkowy setOnLongClickListener NIE dziala, gdy
++        // onTouchEvent zjada ACTION_DOWN i zwraca true bez super/GestureDetector.
++        // Na ESSGOO long-press na suwaku jasnosci ma rozwijac przyciski trybow
++        // (toggleButtons) - reczna detekcja timeoutem jak ViewConfiguration.
++        private final android.os.Handler longPressHandler =
++                new android.os.Handler(android.os.Looper.getMainLooper());
++        private Runnable longPressRunnable;
++        private boolean longPressFired;
++        private float downX, downY;
++
++        private void cancelLongPressCheck() {
++            if (longPressRunnable != null) {
++                longPressHandler.removeCallbacks(longPressRunnable);
++                longPressRunnable = null;
++            }
++        }
++
+         @Override
+         public boolean onTouchEvent(MotionEvent e) {
+             int a = e.getActionMasked();
+             if (a == MotionEvent.ACTION_DOWN) {
+                 getParent().requestDisallowInterceptTouchEvent(true);
++                longPressFired = false;
++                downX = e.getX();
++                downY = e.getY();
++                cancelLongPressCheck();
++                if (isLongClickable()) {
++                    final View self = this;
++                    longPressRunnable = new Runnable() {
++                        @Override
++                        public void run() {
++                            longPressFired = true;
++                            longPressRunnable = null;
++                            self.performLongClick();
++                        }
++                    };
++                    longPressHandler.postDelayed(longPressRunnable,
++                            android.view.ViewConfiguration.getLongPressTimeout());
++                }
+                 applyFromTouch(e);   // tap = od razu ustaw poziom
+                 return true;
+             }
+-            if (a == MotionEvent.ACTION_MOVE || a == MotionEvent.ACTION_UP) {
+-                applyFromTouch(e);
++            if (a == MotionEvent.ACTION_MOVE) {
++                // Anuluj long-press przy istotnym ruchu (jak systemowy View).
++                float dx = e.getX() - downX;
++                float dy = e.getY() - downY;
++                float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
++                if (dx * dx + dy * dy > slop * slop) {
++                    cancelLongPressCheck();
++                }
++                if (!longPressFired) {
++                    applyFromTouch(e);
++                }
++                return true;
++            }
++            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
++                cancelLongPressCheck();
++                if (!longPressFired && a == MotionEvent.ACTION_UP) {
++                    applyFromTouch(e);
++                }
++                return true;
+             }
+             return true;
+         }
